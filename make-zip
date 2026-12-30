@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Packs this folder into Scott's Fantasy Slots.zip, with the original game, unpacked, in the folder
+# Game, for playing on another computer of yours:
+#   ./make-zip "Scott's Fantasy Slots.apk" "Scott's Fantasy Slots.ipa" [FOLDER FOR THE ZIP]
+set -euo pipefail
+
+title="Scott's Fantasy Slots"
+here="$(cd "$(dirname "$0")" && pwd)"
+to="$here/dist"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/Game" "$work/nix"
+found=""
+
+for file in "$@"; do
+  if [ -d "$file" ]; then to="$(cd "$file" && pwd)"; continue; fi
+  # Only the original game, unchanged; nothing else ends up in there by accident.
+  # The Android app is made new each time, so it has no checksum
+  if [ "$(basename "$file")" = "Scott's Fantasy Slots.apk" ]; then cp "$file" "$work/Game/"; found=yes; continue; fi
+  case "$(sha256sum "$file" | cut -d' ' -f1)" in
+    8ab2442e71cc74fb346a6669be1ce6991681f21518e5733a1e94b060fd6614bb) cp "$file" "$work/Game/""Scott's Fantasy Slots.ipa" ;;
+    *) echo "make-zip: $file is not the original game" >&2; exit 1 ;;
+  esac
+  found=yes
+done
+[ -n "$found" ] || { echo 'Usage: ./make-zip "Scott'\''s Fantasy Slots.apk" "Scott'\''s Fantasy Slots.ipa" [FOLDER]' >&2; exit 2; }
+chmod -R u+rwX,go+rX "$work/Game"
+
+cd "$here"
+cp README.md LICENSE scotts-fantasy-slots icon.png package.nix flake.nix flake.lock make-zip "$work/"
+cp nix/module.nix "$work/nix/"
+cp -r android "$work/"
+cp ipa2apk.py "$work/"
+mkdir -p "$to"
+rm -f "$to/$title.zip"
+(cd "$work" && zip -qr9 "$to/$title.zip" .)
+echo "$to/$title.zip"
